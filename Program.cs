@@ -15,6 +15,9 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHttpClient<IExternalTareaService, ExternalTareaService>()
     .SetHandlerLifetime(TimeSpan.FromMinutes(5));
 
+// Configuración del servicio de análisis de sentimiento
+builder.Services.AddScoped<ISentimentService, SentimentService>();
+
 // Configuración de Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -45,6 +48,13 @@ using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     dbContext.Database.EnsureCreated();
+}
+
+// Entrenar el modelo de sentimiento
+using (var scope = app.Services.CreateScope())
+{
+    var sentimentService = scope.ServiceProvider.GetRequiredService<ISentimentService>();
+    await sentimentService.TrainModelAsync();
 }
 
 // Configuración del pipeline HTTP
