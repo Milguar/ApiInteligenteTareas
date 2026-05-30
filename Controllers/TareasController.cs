@@ -19,14 +19,47 @@ public class TareasController : ControllerBase
     }
 
     /// <summary>
-    /// Obtiene todas las tareas
+    /// Obtiene todas las tareas con filtros opcionales
     /// </summary>
+    /// <param name="estado">Filtrar por estado (0=Pendiente, 1=EnProceso, 2=Completada)</param>
+    /// <param name="prioridad">Filtrar por prioridad (0=Baja, 1=Media, 2=Alta)</param>
+    /// <param name="fechaDesde">Filtrar tareas con fecha de vencimiento >= a esta fecha (yyyy-MM-dd)</param>
+    /// <param name="fechaHasta">Filtrar tareas con fecha de vencimiento <= a esta fecha (yyyy-MM-dd)</param>
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Tarea>>> GetTareas()
+    public async Task<ActionResult<IEnumerable<Tarea>>> GetTareas(
+        [FromQuery] EstadoTarea? estado = null,
+        [FromQuery] PrioridadTarea? prioridad = null,
+        [FromQuery] DateTime? fechaDesde = null,
+        [FromQuery] DateTime? fechaHasta = null)
     {
         try
         {
-            var tareas = await _context.Tareas.ToListAsync();
+            var query = _context.Tareas.AsQueryable();
+
+            // Filtro por estado
+            if (estado.HasValue)
+            {
+                query = query.Where(t => t.Estado == estado.Value);
+            }
+
+            // Filtro por prioridad
+            if (prioridad.HasValue)
+            {
+                query = query.Where(t => t.Prioridad == prioridad.Value);
+            }
+
+            // Filtro por rango de fechas de vencimiento
+            if (fechaDesde.HasValue)
+            {
+                query = query.Where(t => t.FechaVencimiento.Date >= fechaDesde.Value.Date);
+            }
+
+            if (fechaHasta.HasValue)
+            {
+                query = query.Where(t => t.FechaVencimiento.Date <= fechaHasta.Value.Date);
+            }
+
+            var tareas = await query.OrderByDescending(t => t.FechaVencimiento).ToListAsync();
             return Ok(tareas);
         }
         catch (Exception ex)
