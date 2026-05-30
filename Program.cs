@@ -1,4 +1,5 @@
 using ApiTareas2.Data;
+using ApiTareas2.Services;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,6 +10,10 @@ builder.Services.AddControllers();
 // Configuración de Entity Framework Core con SQLite
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite("Data Source=ApiTareas2.db"));
+
+// Configuración de HttpClient para consumir APIs externas
+builder.Services.AddHttpClient<IExternalTareaService, ExternalTareaService>()
+    .SetHandlerLifetime(TimeSpan.FromMinutes(5));
 
 // Configuración de Swagger
 builder.Services.AddEndpointsApiExplorer();
