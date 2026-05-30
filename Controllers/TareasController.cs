@@ -1,5 +1,6 @@
 using ApiTareas2.Data;
 using ApiTareas2.Models;
+using ApiTareas2.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,22 +12,60 @@ public class TareasController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly ILogger<TareasController> _logger;
+    private readonly IExternalTareaService _externalTareaService;
 
-    public TareasController(AppDbContext context, ILogger<TareasController> logger)
+    public TareasController(
+        AppDbContext context, 
+        ILogger<TareasController> logger,
+        IExternalTareaService externalTareaService)
     {
         _context = context;
         _logger = logger;
+        _externalTareaService = externalTareaService;
     }
 
     /// <summary>
-    /// Obtiene todas las tareas
+    /// Obtiene todas las tareas con filtros opcionales
     /// </summary>
+    /// <param name="estado">Filtrar por estado (0=Pendiente, 1=EnProceso, 2=Completada)</param>
+    /// <param name="prioridad">Filtrar por prioridad (0=Baja, 1=Media, 2=Alta)</param>
+    /// <param name="fechaDesde">Filtrar tareas con fecha de vencimiento >= a esta fecha (yyyy-MM-dd)</param>
+    /// <param name="fechaHasta">Filtrar tareas con fecha de vencimiento <= a esta fecha (yyyy-MM-dd)</param>
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Tarea>>> GetTareas()
+    public async Task<ActionResult<IEnumerable<Tarea>>> GetTareas(
+        [FromQuery] EstadoTarea? estado = null,
+        [FromQuery] PrioridadTarea? prioridad = null,
+        [FromQuery] DateTime? fechaDesde = null,
+        [FromQuery] DateTime? fechaHasta = null)
     {
         try
         {
-            var tareas = await _context.Tareas.ToListAsync();
+            var query = _context.Tareas.AsQueryable();
+
+            // Filtro por estado
+            if (estado.HasValue)
+            {
+                query = query.Where(t => t.Estado == estado.Value);
+            }
+
+            // Filtro por prioridad
+            if (prioridad.HasValue)
+            {
+                query = query.Where(t => t.Prioridad == prioridad.Value);
+            }
+
+            // Filtro por rango de fechas de vencimiento
+            if (fechaDesde.HasValue)
+            {
+                query = query.Where(t => t.FechaVencimiento.Date >= fechaDesde.Value.Date);
+            }
+
+            if (fechaHasta.HasValue)
+            {
+                query = query.Where(t => t.FechaVencimiento.Date <= fechaHasta.Value.Date);
+            }
+
+            var tareas = await query.OrderByDescending(t => t.FechaVencimiento).ToListAsync();
             return Ok(tareas);
         }
         catch (Exception ex)
@@ -192,6 +231,53 @@ public class TareasController : ControllerBase
         {
             _logger.LogError(ex, "Error al eliminar la tarea con ID {Id}", id);
             return StatusCode(500, new { message = "Error al eliminar la tarea" });
+        }
+    }
+
+    /// <summary>
+    /// Obtiene todas las tareas externas de JSONPlaceholder
+    /// </summary>
+    [HttpGet("externas")]
+    public async Task<ActionResult<IEnumerable<TareaExternaDto>>> GetTareasExternas()
+    {
+        try
+        {
+            var tareas = await _externalTareaService.GetAllTareasAsync();
+            return Ok(tareas);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al obtener tareas externas");
+            return StatusCode(503, new { message = "Error al obtener tareas de la API externa", error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Obtiene una tarea externa por ID de JSONPlaceholder
+    /// </summary>
+    [HttpGet("externas/{id}")]
+    public async Task<ActionResult<TareaExternaDto>> GetTareaExterna(int id)
+    {
+        try
+        {
+            if (id <= 0)
+            {
+                return BadRequest(new { message = "El ID debe ser mayor a 0" });
+            }
+
+            var tarea = await _externalTareaService.GetTareaByIdAsync(id);
+
+            if (tarea == null)
+            {
+                return NotFound(new { message = "Tarea externa no encontrada" });
+            }
+
+            return Ok(tarea);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error al obtener tarea externa con ID {id}");
+            return StatusCode(503, new { message = "Error al obtener la tarea de la API externa", error = ex.Message });
         }
     }
 }
